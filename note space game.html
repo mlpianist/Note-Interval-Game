@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Note Interval Game</title>
+    <style>
+        body {
+            background: linear-gradient(to bottom, #a1c4fd, #c2e9fb);
+            font-family: Arial, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        h1, h2, #question-counter, #timer {
+            color: #2c3e50;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            background-color: #4CAF50;
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .interval-btn {
+            width: 60px;
+            background-color: #3498db;
+        }
+        .interval-btn:hover {
+            background-color: #2980b9;
+        }
+        .interval-btn.correct {
+            background-color: #2ecc71; /* Green for correct */
+        }
+        .interval-btn.incorrect {
+            background-color: #e74c3c; /* Red for incorrect */
+        }
+        #vexflowContainer {
+            margin: 20px auto;
+            background-color: rgba(255, 255, 255, 0.8);
+            border-radius: 5px;
+            padding: 10px;
+        }
+        #interval-buttons {
+            max-width: 400px;
+            margin: 10px auto;
+            display: grid;
+            grid-template-columns: repeat(6, 60px);
+            gap: 5px;
+            justify-content: center;
+        }
+        #game-screen, #score-screen {
+            display: none;
+        }
+        #main-screen, #game-screen, #score-screen {
+            background-color: rgba(255, 255, 255, 0.5);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+        #question-counter, #timer {
+            font-size: 18px;
+            margin: 10px 0;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="main-screen">
+        <h1>Music Note Interval Game</h1>
+        <button id="level1">Level 1</button>
+        <button id="level2">Level 2</button>
+        <button id="level3">Level 3</button>
+    </div>
+
+    <div id="game-screen">
+        <div id="question-counter"></div>
+        <div id="timer"></div>
+        <div id="vexflowContainer">
+            <div id="vf"></div>
+        </div>
+        <div id="interval-buttons">
+            <button class="interval-btn" data-interval="1">1</button>
+            <button class="interval-btn" data-interval="2">2</button>
+            <button class="interval-btn" data-interval="3">3</button>
+            <button class="interval-btn" data-interval="4">4</button>
+            <button class="interval-btn" data-interval="5">5</button>
+            <button class="interval-btn" data-interval="6">6</button>
+        </div>
+    </div>
+
+    <div id="score-screen">
+        <h2>Your Score: <span id="score"></span></h2>
+        <button id="back-to-main">Back to Main Screen</button>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.2/build/cjs/vexflow.js"></script>
+    <script>
+        let level, score = 0, questionNumber = 1, correctInterval, totalQuestions = 0;
+        let timerId, startTime;
+        const positionToPitch = {
+            1: "e/4", 2: "f/4", 3: "g/4", 4: "a/4", 5: "b/4",
+            6: "c/5", 7: "d/5", 8: "e/5", 9: "f/5"
+        };
+
+        document.getElementById('level1').addEventListener('click', () => startGame(1));
+        document.getElementById('level2').addEventListener('click', () => startGame(2));
+        document.getElementById('level3').addEventListener('click', () => startGame(3));
+        document.getElementById('back-to-main').addEventListener('click', () => {
+            document.getElementById('score-screen').style.display = 'none';
+            document.getElementById('main-screen').style.display = 'block';
+            clearInterval(timerId);
+        });
+
+        document.querySelectorAll('.interval-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const selectedInterval = parseInt(btn.dataset.interval);
+                const isCorrect = selectedInterval === correctInterval;
+                if (isCorrect) {
+                    score++;
+                    btn.classList.add('correct');
+                } else {
+                    btn.classList.add('incorrect');
+                }
+                totalQuestions++;
+                // Force reflow to ensure color change is rendered
+                btn.offsetHeight;
+                setTimeout(() => {
+                    btn.classList.remove('correct', 'incorrect');
+                    if (level === 3 && Date.now() - startTime >= 60000) {
+                        showScore();
+                    } else if (level !== 3 && questionNumber >= 10) {
+                        showScore();
+                    } else {
+                        questionNumber++;
+                        startQuestion();
+                    }
+                }, 500); // Show feedback for 0.5 seconds
+            });
+        });
+
+        function startGame(lvl) {
+            level = lvl;
+            score = 0;
+            questionNumber = 1;
+            totalQuestions = 0;
+            document.getElementById('main-screen').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'none';
+            if (level === 3) {
+                startTime = Date.now();
+                updateTimer();
+                timerId = setInterval(updateTimer, 1000);
+            }
+            startQuestion();
+        }
+
+        function updateTimer() {
+            const elapsed = Math.floor((Date.now() - startTime) / 1000);
+            const timeLeft = Math.max(60 - elapsed, 0);
+            document.getElementById('timer').textContent = `Time Left: ${timeLeft}s`;
+            if (timeLeft <= 0) {
+                clearInterval(timerId);
+                showScore();
+            }
+        }
+
+        function drawStaffWithNotes(positions) {
+            const vfDiv = document.getElementById('vf');
+            vfDiv.innerHTML = '';
+            const VF = Vex.Flow;
+            const renderer = new VF.Renderer(vfDiv, VF.Renderer.Backends.SVG);
+            renderer.resize(300, 150);
+            const context = renderer.getContext();
+            const stave = new VF.Stave(10, 40, 280);
+            stave.setContext(context).draw();
+            const notes = positions.map(pos => 
+                new VF.StaveNote({ keys: [positionToPitch[pos]], duration: "q" })
+            );
+            const voice = new VF.Voice({ num_beats: 2, beat_value: 4 });
+            voice.addTickables(notes);
+            new VF.Formatter().joinVoices([voice]).format([voice], 260);
+            voice.draw(context, stave);
+        }
+
+        function startQuestion() {
+            const positions = getRandomPositions();
+            correctInterval = Math.abs(positions[1] - positions[0]);
+            drawStaffWithNotes(positions);
+            const gameScreen = document.getElementById('game-screen');
+            const vexflowContainer = document.getElementById('vexflowContainer');
+            const intervalButtons = document.getElementById('interval-buttons');
+            const questionCounter = document.getElementById('question-counter');
+            const timer = document.getElementById('timer');
+
+            gameScreen.style.display = 'block';
+            vexflowContainer.style.display = 'block';
+            questionCounter.style.display = 'block';
+            questionCounter.textContent = level === 3 ? `Question ${questionNumber}` : `Question ${questionNumber} of 10`;
+
+            if (level === 1) {
+                intervalButtons.style.display = 'grid';
+                timer.style.display = 'none';
+            } else {
+                intervalButtons.style.display = 'none';
+                timer.style.display = level === 3 ? 'block' : 'none';
+                setTimeout(() => {
+                    if (level === 3 && Date.now() - startTime >= 60000) {
+                        showScore();
+                        return;
+                    }
+                    gameScreen.style.display = 'none';
+                    vexflowContainer.style.display = 'none';
+                    document.getElementById('vf').innerHTML = '';
+                    setTimeout(() => {
+                        gameScreen.style.display = 'block';
+                        intervalButtons.style.display = 'grid';
+                        questionCounter.style.display = 'block';
+                        timer.style.display = level === 3 ? 'block' : 'none';
+                    }, 500);
+                }, 2500);
+            }
+        }
+
+        function getRandomPositions() {
+            const positions = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            const firstPos = positions[Math.floor(Math.random() * positions.length)];
+            const minPos = Math.max(1, firstPos - 6);
+            const maxPos = Math.min(9, firstPos + 6);
+            const validPositions = positions.filter(p => p >= minPos && p <= maxPos && p !== firstPos);
+            const secondPos = validPositions[Math.floor(Math.random() * validPositions.length)];
+            return [firstPos, secondPos];
+        }
+
+        function showScore() {
+            const scoreDisplay = document.getElementById('score');
+            if (level === 3) {
+                const percentage = totalQuestions > 0 ? ((score / totalQuestions) * 100).toFixed(2) : 0;
+                scoreDisplay.textContent = `${percentage}% (${score}/${totalQuestions})`;
+            } else {
+                scoreDisplay.textContent = `${score}/10`;
+            }
+            document.getElementById('game-screen').style.display = 'none';
+            document.getElementById('score-screen').style.display = 'block';
+            clearInterval(timerId);
+        }
+    </script>
+</body>
+</html>
